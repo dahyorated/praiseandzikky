@@ -1,6 +1,6 @@
 # RSVP Feature Plan
 
-## Context
+## Context here
 The wedding site needs an RSVP page at `/rsvp` where guests can look themselves up by name/phone, confirm their identity via fuzzy matching, and RSVP. After RSVP, a barcode/QR code is generated and sent to the guest's email as their event access pass. Uses the existing Firebase Realtime Database at `https://praizandzikky-default-rtdb.europe-west1.firebasedatabase.app/`.
 
 ## What Changes

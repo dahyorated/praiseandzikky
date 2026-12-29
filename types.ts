@@ -17,6 +17,11 @@ export interface WeddingEvent {
   // Wording for that notice. Defaults to "the day has not happened yet", so set
   // this for events that have passed but whose photos are still to come.
   photosPendingMessage?: string;
+  // Full Instagram URL to a reel for the event, e.g.
+  // https://www.instagram.com/reel/XXXXXXXXXXX/. When set, EventSection shows
+  // a "Watch Instagram Reel" button; on a phone with the IG app installed the
+  // link deep-links to the app, otherwise it opens in a browser.
+  instagramReelUrl?: string;
 }
 
 export interface GalleryImage {

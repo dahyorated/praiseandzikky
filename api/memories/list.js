@@ -39,9 +39,12 @@ export default async function handler(req, res) {
   }
 
   // The container also holds the allowlist (codes.txt) and may hold other
-  // config in future. Only images belong in the gallery, and only images
-  // should get a read SAS handed to the client.
-  blobs = blobs.filter((blob) => (blob.contentType ?? '').toLowerCase().startsWith('image/'));
+  // config in future. Only photos and videos belong in the gallery, and only
+  // those should get a read SAS handed to the client.
+  blobs = blobs.filter((blob) => {
+    const ct = (blob.contentType ?? '').toLowerCase();
+    return ct.startsWith('image/') || ct.startsWith('video/');
+  });
 
   // Newest first so a guest returning to the page sees whatever just went up.
   blobs.sort((a, b) => (b.lastModified ?? '').localeCompare(a.lastModified ?? ''));

@@ -10,9 +10,10 @@
 import { allow, callerIp } from '../../lib/rateLimit.mjs';
 import { blobUploadUrl, generateBlobName, isAllowedImage } from '../../lib/azureBlob.mjs';
 
-// Phone photos sit around 3-8 MB. 25 MB covers a long burst video frame or a
-// high-res DSLR import without inviting abuse.
-const MAX_BYTES = 25 * 1024 * 1024;
+// Phone photos sit around 3-8 MB after client-side compression, and a 15 s
+// phone video is typically 20-30 MB. 50 MB gives both plenty of headroom
+// without inviting abuse.
+const MAX_BYTES = 50 * 1024 * 1024;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {

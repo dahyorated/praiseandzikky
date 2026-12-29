@@ -75,7 +75,13 @@ and view.
 - **lib/memoriesToken.mjs**: HMAC token signed with its own secret so it
   cannot be mistaken for an RSVP token
 - **api/memories/upload-url.js**: POST → short-lived SAS write URL + a UUID
-  blob name. Content-type and size are checked server-side (max 25 MB)
+  blob name. Content-type and size are checked server-side (max 50 MB,
+  images or videos). The client resizes photos to a 2048 px long edge and
+  re-encodes to JPEG at 0.85 quality via canvas before upload, which cuts
+  typical phone pics from several MB to a few hundred KB. Videos are kept
+  as-recorded but capped at 15 s by a client-side duration check, since real
+  browser video compression needs ffmpeg.wasm (~25 MB) and the duration
+  cap is what actually bounds storage
 - **api/memories/view-token.js**: POST { code } → HMAC token if the code is
   on the allowlist. No name needed
 - **api/memories/list.js**: GET with token → every blob in the container,

@@ -13,7 +13,9 @@ import {
 } from '../services/memoriesService';
 
 type Screen = 'landing' | 'capture' | 'view';
-type UploadStatus = 'staged' | 'uploading' | 'done' | 'failed';
+// 'preparing' covers compression and metadata reads that happen the moment a
+// file is picked. 'staged' is ready to send.
+type UploadStatus = 'preparing' | 'staged' | 'uploading' | 'done' | 'failed';
 
 interface UploadItem {
   id: number;
@@ -21,13 +23,91 @@ interface UploadItem {
   // user picking the file again. Dropped after done.
   file: File | null;
   preview: string;
+  isVideo: boolean;
   status: UploadStatus;
   progress: number;
   error?: string;
 }
 
-const MAX_BYTES = 25 * 1024 * 1024;
-const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif';
+const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_VIDEO_SECONDS = 15;
+// Mirrors the server allowlist in lib/azureBlob.mjs.
+const ACCEPT =
+  'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,video/mp4,video/quicktime,video/webm';
+
+// Resizes to the long edge given and re-encodes as JPEG. Returns the original
+// file untouched when compression wouldn't help or can't be done in a canvas.
+async function compressImage(file: File, maxDim = 2048, quality = 0.85): Promise<File> {
+  if (!file.type.startsWith('image/')) return file;
+  // GIF would lose animation; HEIC/HEIF cannot be decoded by a canvas in most
+  // browsers. Let them through as-is and rely on the server size cap.
+  if (file.type === 'image/gif' || file.type === 'image/heic' || file.type === 'image/heif') {
+    return file;
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const img = document.createElement('img');
+    img.decoding = 'async';
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      return file;
+    }
+
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/jpeg', quality);
+    });
+    // Skip the re-encoded version if it wouldn't be a meaningful saving.
+    if (!blob || blob.size >= file.size * 0.9) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Reads the video's duration in seconds. Returns null if the browser cannot
+// read it, in which case the caller falls back to the server size check.
+async function videoDuration(file: File): Promise<number | null> {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    (video as HTMLVideoElement & { playsInline: boolean }).playsInline = true;
+    return await new Promise<number | null>((resolve) => {
+      video.onloadedmetadata = () => {
+        resolve(Number.isFinite(video.duration) ? video.duration : null);
+      };
+      video.onerror = () => resolve(null);
+      video.src = url;
+    });
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function isVideoContentType(contentType?: string): boolean {
+  return (contentType ?? '').toLowerCase().startsWith('video/');
+}
 
 // ---------- Shared pieces ----------
 
@@ -141,23 +221,86 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   const addFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const fresh: UploadItem[] = [];
-    for (const file of Array.from(files)) {
+
+    // Add placeholders synchronously so the user sees thumbnails appear
+    // straight away. Compression and metadata reads happen per-item below.
+    const picked = Array.from(files).map((file) => {
       const id = nextId.current++;
-      if (file.size > MAX_BYTES) {
-        fresh.push({
-          id, file: null, preview: URL.createObjectURL(file),
-          status: 'failed', progress: 0, error: 'Over 25 MB.',
-        });
-      } else {
-        fresh.push({
-          id, file, preview: URL.createObjectURL(file),
-          status: 'staged', progress: 0,
-        });
-      }
-    }
-    // Newest at the top so activity is immediately visible.
-    setItems((current) => [...fresh, ...current]);
+      const isVideo = file.type.startsWith('video/');
+      return {
+        id,
+        file,
+        isVideo,
+        preview: URL.createObjectURL(file),
+      };
+    });
+
+    setItems((current) => [
+      ...picked.map(({ id, preview, isVideo }) => ({
+        id, file: null as File | null, preview, isVideo,
+        status: 'preparing' as UploadStatus, progress: 0,
+      })),
+      ...current,
+    ]);
+
+    // Process in parallel: compress images, duration-check videos.
+    picked.forEach(({ id, file, isVideo }) => {
+      void (async () => {
+        try {
+          if (isVideo) {
+            const duration = await videoDuration(file);
+            if (duration !== null && duration > MAX_VIDEO_SECONDS) {
+              setItems((current) =>
+                current.map((it) =>
+                  it.id === id
+                    ? { ...it, status: 'failed', error: `Up to ${MAX_VIDEO_SECONDS} s videos.` }
+                    : it
+                )
+              );
+              return;
+            }
+            if (file.size > MAX_BYTES) {
+              setItems((current) =>
+                current.map((it) =>
+                  it.id === id ? { ...it, status: 'failed', error: 'Video is too large.' } : it
+                )
+              );
+              return;
+            }
+            setItems((current) =>
+              current.map((it) => (it.id === id ? { ...it, file, status: 'staged' } : it))
+            );
+            return;
+          }
+
+          const compressed = await compressImage(file);
+          // If the compressed preview is noticeably different, swap it in too.
+          const newPreview = compressed === file ? null : URL.createObjectURL(compressed);
+          if (compressed.size > MAX_BYTES) {
+            setItems((current) =>
+              current.map((it) =>
+                it.id === id ? { ...it, status: 'failed', error: 'Photo is too large.' } : it
+              )
+            );
+            if (newPreview) URL.revokeObjectURL(newPreview);
+            return;
+          }
+          setItems((current) =>
+            current.map((it) => {
+              if (it.id !== id) return it;
+              if (newPreview) URL.revokeObjectURL(it.preview);
+              return { ...it, file: compressed, status: 'staged', preview: newPreview ?? it.preview };
+            })
+          );
+        } catch {
+          setItems((current) =>
+            current.map((it) =>
+              it.id === id ? { ...it, status: 'failed', error: 'Could not read that file.' } : it
+            )
+          );
+        }
+      })();
+    });
   };
 
   const remove = (id: number) => {
@@ -225,6 +368,7 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const stagedCount = items.filter((it) => it.status === 'staged').length;
   const failedCount = items.filter((it) => it.status === 'failed').length;
   const doneCount = items.filter((it) => it.status === 'done').length;
+  const preparingCount = items.filter((it) => it.status === 'preparing').length;
   const allDone = items.length > 0 && doneCount === items.length;
 
   return (
@@ -234,8 +378,9 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       <div className="text-center space-y-2">
         <h2 className="text-3xl font-serif text-gray-900">Share the fun</h2>
         <p className="text-gray-600 font-light leading-relaxed max-w-md mx-auto">
-          Snap as many as you'd like. Pick your favourites and send them
-          together — we'll add them to the album for everyone to enjoy.
+          Snap photos or record short videos (up to {MAX_VIDEO_SECONDS} s).
+          Pick your favourites and send them together — we'll add them to the
+          album for everyone to enjoy.
         </p>
       </div>
 
@@ -250,7 +395,7 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          Take a photo
+          Photo or video
         </button>
         <button
           type="button"
@@ -302,7 +447,39 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           <ul className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {items.map((item) => (
               <li key={item.id} className="relative aspect-square rounded-2xl overflow-hidden border border-amber-100 bg-amber-50/40">
-                <img src={item.preview} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                {item.isVideo ? (
+                  <video
+                    src={item.preview}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                ) : (
+                  <img src={item.preview} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                )}
+
+                {item.isVideo && item.status !== 'failed' && item.status !== 'preparing' && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                  >
+                    <span className="w-9 h-9 rounded-full bg-black/50 text-white flex items-center justify-center backdrop-blur-sm">
+                      <svg className="w-4 h-4 translate-x-[1px]" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </span>
+                  </div>
+                )}
+
+                {item.status === 'preparing' && (
+                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center" aria-label="Preparing">
+                    <svg className="w-5 h-5 text-white animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                    </svg>
+                  </div>
+                )}
 
                 {(item.status === 'staged' || item.status === 'failed') && (
                   <button
@@ -346,11 +523,11 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             ))}
           </ul>
 
-          {pendingCount > 0 && (
+          {(pendingCount > 0 || preparingCount > 0) && (
             <button
               type="button"
               onClick={uploadPending}
-              disabled={isUploading}
+              disabled={isUploading || preparingCount > 0 || pendingCount === 0}
               className="w-full inline-flex items-center justify-center gap-3 bg-amber-500 text-white px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-amber-600 transition-all shadow-md active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
             >
               {isUploading ? (
@@ -361,10 +538,12 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                   </svg>
                   Uploading
                 </>
+              ) : preparingCount > 0 ? (
+                'Preparing…'
               ) : failedCount > 0 && stagedCount === 0 ? (
-                `Retry ${pendingCount} ${pendingCount === 1 ? 'photo' : 'photos'}`
+                `Retry ${pendingCount}`
               ) : (
-                `Upload ${pendingCount} ${pendingCount === 1 ? 'photo' : 'photos'}`
+                `Upload ${pendingCount}`
               )}
             </button>
           )}
@@ -447,12 +626,26 @@ const Lightbox: React.FC<{
         </>
       )}
 
-      <img
-        src={current.url}
-        alt=""
-        className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      />
+      {isVideoContentType(current.contentType) ? (
+        <video
+          // key forces a fresh element when scrolling between videos, so the
+          // previous one stops playing instead of continuing in the background.
+          key={current.name}
+          src={current.url}
+          controls
+          autoPlay
+          playsInline
+          className="max-w-full max-h-[85vh] rounded-lg shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        />
+      ) : (
+        <img
+          src={current.url}
+          alt=""
+          className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
 
       {memories.length > 1 && (
         <div className="absolute bottom-6 inset-x-0 text-center text-white/60 text-xs font-light tracking-widest">
@@ -628,23 +821,48 @@ const ViewGallery: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         </div>
       ) : (
         <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {memories.map((memory, index) => (
-            <li key={memory.name}>
-              <button
-                type="button"
-                onClick={() => setLightboxIndex(index)}
-                className="w-full aspect-square rounded-2xl overflow-hidden border border-amber-100 bg-amber-50/40 relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
-              >
-                <img
-                  src={memory.url}
-                  alt=""
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover transition-transform group-hover:scale-105"
-                />
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
+          {memories.map((memory, index) => {
+            const video = isVideoContentType(memory.contentType);
+            return (
+              <li key={memory.name}>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(index)}
+                  className="w-full aspect-square rounded-2xl overflow-hidden border border-amber-100 bg-amber-50/40 relative group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+                >
+                  {video ? (
+                    <video
+                      src={memory.url}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="absolute inset-0 w-full h-full object-cover transition-transform group-hover:scale-105"
+                    />
+                  ) : (
+                    <img
+                      src={memory.url}
+                      alt=""
+                      loading="lazy"
+                      className="absolute inset-0 w-full h-full object-cover transition-transform group-hover:scale-105"
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" aria-hidden="true" />
+                  {video && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                    >
+                      <span className="w-11 h-11 rounded-full bg-black/50 text-white flex items-center justify-center backdrop-blur-sm">
+                        <svg className="w-5 h-5 translate-x-[1px]" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M8 5v14l11-7z" />
+                        </svg>
+                      </span>
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 

@@ -19,7 +19,7 @@ export const WEDDING_EVENTS: WeddingEvent[] = [
     colors: ['Biege', 'White'],
     theme: 'Under the Stars',
     description: 'Where Ezekiel got on one knee and Praise said yes to forever.',
-    instagramReelUrl: 'https://www.instagram.com/share/ENlLThF9Z',
+    instagramReelUrl: 'https://www.instagram.com/reel/DV_gMRRjI2k/',
     image: 'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/proposal/KCLI1532.jpg',
     eventImages: [
       'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/proposal/IMG_5103.JPG',
@@ -41,7 +41,7 @@ export const WEDDING_EVENTS: WeddingEvent[] = [
     colors: ['Any Color'],
     theme: 'Two Families, One Path',
     description: 'The formal meeting of our families. A beautiful blend of heritage, respect, and the beginning of a lifelong union.',
-    instagramReelUrl: 'https://www.instagram.com/share/FgkHPKJ0E',
+    instagramReelUrl: 'https://www.instagram.com/reel/DYZaZFAu5Lb/',
     image: 'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/intro/IMG_9208.JPG',
     eventImages: [
       'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/intro/IMG_8972.JPG',
@@ -65,7 +65,7 @@ export const WEDDING_EVENTS: WeddingEvent[] = [
     colors: ['Black with a Touch of White'],
     theme: 'Legal & Loyal',
     description: 'A quiet, intimate exchange of vows before the law. Signed, sealed, and delivered in love. With an intimate dinner to follow.',
-    instagramReelUrl: 'https://www.instagram.com/share/DrelkKjtz',
+    instagramReelUrl: 'https://www.instagram.com/reel/DhiPIushDW9/',
     image: 'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/civil-wedding.png',
     photosPending: true,
     photosPendingMessage: 'We have said our vows, but the photos are still being sorted. They will show up right here as soon as they are uploaded, so do check back.'

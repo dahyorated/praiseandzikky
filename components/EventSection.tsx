@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { WeddingEvent } from '../types';
 import ComingSoonDialog from './ComingSoonDialog';
 
@@ -7,9 +7,19 @@ interface EventSectionProps {
   reversed?: boolean;
 }
 
+// Pulls the short reel ID out of a canonical Instagram reel URL, which is
+// what the /embed/ endpoint needs. Returns null for /share/ redirect links,
+// in which case the reel is opened on Instagram instead of embedded.
+function extractReelId(url: string | undefined): string | null {
+  if (!url) return null;
+  const match = url.match(/instagram\.com\/reel\/([^/?#]+)/);
+  return match ? match[1] : null;
+}
+
 const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
   const [isMapOpen, setIsMapOpen] = useState(false);
+  const [isReelOpen, setIsReelOpen] = useState(false);
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<string[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -17,6 +27,9 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
   const photosPending = event.photosPending === true;
   const displayImages = photosPending ? [] : event.eventImages || [];
   const hasValidAddress = event.address && event.address.toLowerCase() !== 'to be communicated';
+  // Null when the stored URL is a /share/... redirect: in that case we cannot
+  // embed, so the button falls back to opening the reel on Instagram.
+  const reelEmbedId = useMemo(() => extractReelId(event.instagramReelUrl), [event.instagramReelUrl]);
 
   const closeLightbox = useCallback(() => {
     setLightboxImages([]);
@@ -40,6 +53,7 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
       if (e.key === 'Escape') {
         closeLightbox();
         setIsMapOpen(false);
+        setIsReelOpen(false);
       }
       if (lightboxIndex !== null) {
         if (e.key === 'ArrowLeft') goToPrev();
@@ -47,7 +61,7 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
       }
     };
 
-    if (lightboxIndex !== null || isMapOpen) {
+    if (lightboxIndex !== null || isMapOpen || isReelOpen) {
       document.addEventListener('keydown', handleKeyDown);
       document.body.style.overflow = 'hidden';
     }
@@ -56,7 +70,7 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
       document.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = 'unset';
     };
-  }, [lightboxIndex, isMapOpen, closeLightbox, goToPrev, goToNext]);
+  }, [lightboxIndex, isMapOpen, isReelOpen, closeLightbox, goToPrev, goToNext]);
 
   const openMainImage = () => {
     if (event.image) {
@@ -167,19 +181,29 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
                  </button>
                )}
                {event.instagramReelUrl && (
-                 <a
-                   href={event.instagramReelUrl}
-                   target="_blank"
-                   rel="noopener noreferrer"
-                   className="inline-flex items-center gap-2 border-2 border-amber-500 text-amber-600 px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-amber-50 transition-all shadow-md active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
-                   aria-label={`Watch our ${event.title} Instagram Reel`}
-                 >
-                   {/* Instagram glyph, standard public icon paths. */}
-                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                     <path d="M12 2.163c3.204 0 3.584.012 4.849.07 3.26.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.265.058-1.644.07-4.849.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
-                   </svg>
-                   Watch Instagram Reel
-                 </a>
+                 reelEmbedId ? (
+                   <button
+                     type="button"
+                     onClick={() => setIsReelOpen(true)}
+                     className="inline-flex items-center gap-2 border-2 border-amber-500 text-amber-600 px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-amber-50 transition-all shadow-md active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+                     aria-label={`Watch our ${event.title} Instagram Reel`}
+                   >
+                     <InstagramGlyph />
+                     Watch Instagram Reel
+                   </button>
+                 ) : (
+                   // /share/... URLs can't be embedded, so open on Instagram directly.
+                   <a
+                     href={event.instagramReelUrl}
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     className="inline-flex items-center gap-2 border-2 border-amber-500 text-amber-600 px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-amber-50 transition-all shadow-md active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+                     aria-label={`Watch our ${event.title} Instagram Reel`}
+                   >
+                     <InstagramGlyph />
+                     Watch Instagram Reel
+                   </a>
+                 )
                )}
              </div>
           </div>
@@ -298,6 +322,48 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
         </div>
       )}
 
+      {/* Instagram Reel Modal. Vertical player sized to feel native on a phone
+          and sit comfortably on desktop. "Open on Instagram" below is the
+          reliable path when the embed shows a sign-in overlay. */}
+      {isReelOpen && reelEmbedId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 animate-in fade-in duration-200"
+          onClick={() => setIsReelOpen(false)}
+        >
+          <button
+            onClick={() => setIsReelOpen(false)}
+            className="absolute top-4 right-4 text-white hover:text-amber-400 transition-colors z-10"
+            aria-label="Close reel"
+          >
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+
+          <div
+            className="relative w-full max-w-md h-[85vh] max-h-[800px] bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <iframe
+              src={`https://www.instagram.com/reel/${reelEmbedId}/embed/`}
+              className="flex-1 w-full border-0"
+              allowFullScreen
+              scrolling="no"
+              allow="autoplay; encrypted-media; picture-in-picture; web-share"
+              title={`${event.title} Instagram Reel`}
+            />
+            <a
+              href={event.instagramReelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block p-3 bg-amber-50 border-t border-amber-100 text-center text-sm text-amber-700 font-medium hover:bg-amber-100 transition-colors"
+            >
+              Open on Instagram
+            </a>
+          </div>
+        </div>
+      )}
+
       {/* Map Modal */}
       {isMapOpen && (
         <div
@@ -353,5 +419,13 @@ const EventSection: React.FC<EventSectionProps> = ({ event, reversed }) => {
     </section>
   );
 };
+
+// Standard public Instagram glyph. Used by both the button and (potentially)
+// other surfaces that want to brand an outbound link.
+const InstagramGlyph: React.FC = () => (
+  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 2.163c3.204 0 3.584.012 4.849.07 3.26.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.265.058-1.644.07-4.849.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
+  </svg>
+);
 
 export default EventSection;

@@ -35,8 +35,11 @@ const Header: React.FC = () => (
   <header className="pt-10 pb-8 px-6 text-center">
     <div className="space-y-2">
       <div className="font-cursive text-amber-600 text-2xl">The Union of</div>
-      <h1 className="text-4xl md:text-5xl font-serif italic gold-gradient font-bold tracking-tight">
-        Praise & Ezekiel
+      {/* gold-gradient on the cream background washes the name out. Solid
+          gray with an amber ampersand matches the main site's navbar mark
+          and reads clearly at a glance. */}
+      <h1 className="text-4xl md:text-5xl font-serif italic font-bold tracking-tight text-gray-900">
+        Praise <span className="text-amber-500 not-italic">&</span> Ezekiel
       </h1>
       <div className="text-[10px] uppercase tracking-[0.3em] text-gray-400">
         January 2027 · Lagos
@@ -62,8 +65,9 @@ const BackButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
 
 const Landing: React.FC<{ onCapture: () => void; onView: () => void }> = ({ onCapture, onView }) => (
   <div className="w-full max-w-md space-y-5 animate-in fade-in duration-500">
-    <p className="text-center text-gray-500 font-light leading-relaxed max-w-sm mx-auto pb-2">
-      Share what you saw. See what everyone else saw.
+    <p className="text-center text-gray-600 font-light leading-relaxed max-w-sm mx-auto pb-2">
+      We hope you're having the time of your life with us. Share the moments
+      you're loving, and take a peek at what everyone else is loving too.
     </p>
 
     <button
@@ -78,8 +82,8 @@ const Landing: React.FC<{ onCapture: () => void; onView: () => void }> = ({ onCa
         </svg>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-serif text-2xl text-gray-900">Capture a memory</span>
-        <span className="block text-sm text-gray-500 font-light">Snap a photo and share it with us</span>
+        <span className="block font-serif text-2xl text-gray-900">Capture a moment</span>
+        <span className="block text-sm text-gray-500 font-light">Snap a photo and drop it in our album</span>
       </span>
       <svg className="w-5 h-5 text-amber-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -97,8 +101,8 @@ const Landing: React.FC<{ onCapture: () => void; onView: () => void }> = ({ onCa
         </svg>
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-serif text-2xl text-gray-900">View the album</span>
-        <span className="block text-sm text-gray-500 font-light">For invited guests, with your code</span>
+        <span className="block font-serif text-2xl text-gray-900">See the album</span>
+        <span className="block text-sm text-gray-500 font-light">Peek at what everyone is sharing</span>
       </span>
       <svg className="w-5 h-5 text-amber-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
@@ -228,9 +232,10 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       <BackButton onClick={onBack} />
 
       <div className="text-center space-y-2">
-        <h2 className="text-3xl font-serif text-gray-900">Share what you saw</h2>
-        <p className="text-gray-500 font-light leading-relaxed max-w-md mx-auto">
-          Snap as many as you like, remove any you don't love, then send them all together.
+        <h2 className="text-3xl font-serif text-gray-900">Share the fun</h2>
+        <p className="text-gray-600 font-light leading-relaxed max-w-md mx-auto">
+          Snap as many as you'd like. Pick your favourites and send them
+          together — we'll add them to the album for everyone to enjoy.
         </p>
       </div>
 
@@ -541,9 +546,10 @@ const ViewGallery: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         <BackButton onClick={onBack} />
 
         <div className="text-center space-y-2">
-          <h2 className="text-3xl font-serif text-gray-900">Our wedding album</h2>
-          <p className="text-gray-500 font-light leading-relaxed max-w-sm mx-auto">
-            Enter the reception code from your RSVP email.
+          <h2 className="text-3xl font-serif text-gray-900">The album so far</h2>
+          <p className="text-gray-600 font-light leading-relaxed max-w-sm mx-auto">
+            Enter your reception code to see what everyone has been
+            capturing.
           </p>
         </div>
 

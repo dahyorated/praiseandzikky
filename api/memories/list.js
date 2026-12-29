@@ -38,6 +38,11 @@ export default async function handler(req, res) {
     return res.status(503).json({ status: 'unavailable' });
   }
 
+  // The container also holds the allowlist (codes.txt) and may hold other
+  // config in future. Only images belong in the gallery, and only images
+  // should get a read SAS handed to the client.
+  blobs = blobs.filter((blob) => (blob.contentType ?? '').toLowerCase().startsWith('image/'));
+
   // Newest first so a guest returning to the page sees whatever just went up.
   blobs.sort((a, b) => (b.lastModified ?? '').localeCompare(a.lastModified ?? ''));
 

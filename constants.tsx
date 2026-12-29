@@ -67,8 +67,14 @@ export const WEDDING_EVENTS: WeddingEvent[] = [
     description: 'A quiet, intimate exchange of vows before the law. Signed, sealed, and delivered in love. With an intimate dinner to follow.',
     instagramReelUrl: 'https://www.instagram.com/reel/DhiPIushDW9/',
     image: 'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/civil-wedding.png',
-    photosPending: true,
-    photosPendingMessage: 'We have said our vows, but the photos are still being sorted. They will show up right here as soon as they are uploaded, so do check back.'
+    eventImages: [
+      'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/Praise&EzekielCivil0486.jpg',
+      'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/Praise&EzekielCivil0492.jpg',
+      'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/Praise&EzekielCivil0509.jpg',
+      'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/Praise&EzekielCivil1193.jpg',
+      'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/Praise&EzekielCivil1197.jpg',
+      'https://pyrecreststorage.blob.core.windows.net/praiseandzikky/Civil/Praise&EzekielCivil1179.jpg'
+    ]
   },
   {
     id: 'white',

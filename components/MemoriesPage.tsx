@@ -362,14 +362,12 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     setIsUploading(false);
   };
 
-  const pendingCount = items.filter(
+  const pending = items.filter((it) => it.status !== 'done');
+  const done = items.filter((it) => it.status === 'done');
+  const readyToSend = items.filter(
     (it) => (it.status === 'staged' || it.status === 'failed') && it.file
-  ).length;
-  const stagedCount = items.filter((it) => it.status === 'staged').length;
-  const failedCount = items.filter((it) => it.status === 'failed').length;
-  const doneCount = items.filter((it) => it.status === 'done').length;
+  );
   const preparingCount = items.filter((it) => it.status === 'preparing').length;
-  const allDone = items.length > 0 && doneCount === items.length;
 
   return (
     <div className="w-full max-w-xl space-y-6 animate-in fade-in duration-500">
@@ -427,25 +425,23 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         />
       </div>
 
-      {items.length > 0 && (
+      {pending.length > 0 && (
         <div className="bg-white border border-amber-100 rounded-3xl p-5 space-y-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[10px] uppercase tracking-widest font-bold text-amber-600">
               {isUploading
-                ? `Uploading ${items.filter((it) => it.status === 'uploading').length}`
-                : allDone
-                  ? `${doneCount} uploaded`
-                  : stagedCount > 0 && failedCount === 0 && doneCount === 0
-                    ? `${stagedCount} ready`
-                    : `${doneCount} uploaded · ${stagedCount + failedCount} ready`}
+                ? 'Uploading…'
+                : preparingCount > 0 && readyToSend.length === 0
+                  ? 'Preparing…'
+                  : `${pending.length} ready to send`}
             </span>
-            {!isUploading && allDone && (
-              <span className="font-cursive text-amber-500 text-base">Thank you</span>
-            )}
+            <span className="text-[10px] uppercase tracking-widest text-gray-400">
+              Tap × to remove
+            </span>
           </div>
 
           <ul className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-            {items.map((item) => (
+            {pending.map((item) => (
               <li key={item.id} className="relative aspect-square rounded-2xl overflow-hidden border border-amber-100 bg-amber-50/40">
                 {item.isVideo ? (
                   <video
@@ -506,14 +502,6 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                   </>
                 )}
 
-                {item.status === 'done' && (
-                  <div className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-amber-500 text-white flex items-center justify-center shadow" aria-label="Uploaded">
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                  </div>
-                )}
-
                 {item.status === 'failed' && (
                   <div className="absolute inset-x-0 bottom-0 bg-red-600/90 text-white text-[10px] text-center py-1 px-1 leading-tight">
                     {item.error ?? 'Failed'}
@@ -523,30 +511,58 @@ const Capture: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             ))}
           </ul>
 
-          {(pendingCount > 0 || preparingCount > 0) && (
-            <button
-              type="button"
-              onClick={uploadPending}
-              disabled={isUploading || preparingCount > 0 || pendingCount === 0}
-              className="w-full inline-flex items-center justify-center gap-3 bg-amber-500 text-white px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-amber-600 transition-all shadow-md active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
-            >
-              {isUploading ? (
-                <>
-                  <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+          <button
+            type="button"
+            onClick={uploadPending}
+            disabled={isUploading || preparingCount > 0 || readyToSend.length === 0}
+            className="w-full inline-flex items-center justify-center gap-3 bg-amber-500 text-white px-10 py-4 rounded-full font-bold uppercase tracking-widest text-sm hover:bg-amber-600 transition-all shadow-md active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2"
+          >
+            {isUploading ? (
+              <>
+                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+                Uploading
+              </>
+            ) : preparingCount > 0 && readyToSend.length === 0 ? (
+              'Preparing…'
+            ) : (
+              <>
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 4v12m0-12l-4 4m4-4l4 4" />
+                </svg>
+                {readyToSend.length === 0 ? 'Upload' : `Upload ${readyToSend.length}`}
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {done.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] uppercase tracking-widest font-bold text-amber-600/80">
+              {done.length} already shared
+            </span>
+            <span className="font-cursive text-amber-500 text-base">Thank you</span>
+          </div>
+          <ul className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+            {done.map((item) => (
+              <li key={item.id} className="relative aspect-square rounded-xl overflow-hidden border border-amber-100 bg-amber-50/40 opacity-80">
+                {item.isVideo ? (
+                  <video src={item.preview} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover" />
+                ) : (
+                  <img src={item.preview} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                )}
+                <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow" aria-label="Shared">
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
-                  Uploading
-                </>
-              ) : preparingCount > 0 ? (
-                'Preparing…'
-              ) : failedCount > 0 && stagedCount === 0 ? (
-                `Retry ${pendingCount}`
-              ) : (
-                `Upload ${pendingCount}`
-              )}
-            </button>
-          )}
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

@@ -70,3 +70,30 @@ export interface RsvpResponse {
   /** Everyone attending, with their reception code. Empty for a regret. */
   codes?: AccessCode[];
 }
+
+// What /api/memories/upload-url sends back. The uploadUrl is a short-lived PUT
+// SAS URL that the browser can call directly.
+export interface MemoryUploadUrlResponse {
+  status: 'ok' | 'bad_type' | 'too_big' | 'slow_down' | 'unavailable' | 'method_not_allowed';
+  uploadUrl?: string;
+  blobName?: string;
+  maxBytes?: number;
+}
+
+export interface MemoryViewTokenResponse {
+  status: 'ok' | 'bad_code' | 'slow_down' | 'unavailable' | 'method_not_allowed';
+  token?: string;
+}
+
+export interface Memory {
+  name: string;
+  url: string;
+  uploadedAt?: string;
+  contentType?: string;
+  size?: number;
+}
+
+export interface MemoryListResponse {
+  status: 'ok' | 'expired' | 'slow_down' | 'unavailable' | 'method_not_allowed';
+  photos?: Memory[];
+}

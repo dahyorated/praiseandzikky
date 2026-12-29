@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/memories", "destination": "/index.html" },
+    { "source": "/memories/:path*", "destination": "/index.html" }
+  ]
+}

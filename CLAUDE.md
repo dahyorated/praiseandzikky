@@ -54,6 +54,47 @@ the button is a convenience rather than the control.
 
 `npm run dev` does not serve /api. Use `npm run dev:api` for that.
 
+#### /memories (photo wall)
+A separate single-page route under the same Vite build, served at
+/memories. Guests scan a QR code printed at the venue, land here, and can
+either snap a photo (uploaded directly to Azure Blob storage from the browser)
+or enter a code to view the album. There are three screens: landing, capture
+and view.
+
+- **components/MemoriesPage.tsx**: the whole page. `index.tsx` picks it over
+  `App` when the pathname starts with `/memories`, and `vercel.json` rewrites
+  that path to `index.html` so the SPA fallback works
+- **lib/azureBlob.mjs**: hand-rolled service SAS (v2020-12-06) and container
+  listing. Writes get a 5 minute SAS, reads an hour, both bound to a single
+  blob name generated server-side. Container is private; nothing is ever
+  anonymous
+- **lib/memoriesAllowlist.mjs**: fetches `codes.txt` from the container and
+  parses it. One code per line, case-insensitive, `#` lines are comments.
+  Cached for 60 seconds, so adding a code and re-uploading the file takes up
+  to a minute to go live
+- **lib/memoriesToken.mjs**: HMAC token signed with its own secret so it
+  cannot be mistaken for an RSVP token
+- **api/memories/upload-url.js**: POST → short-lived SAS write URL + a UUID
+  blob name. Content-type and size are checked server-side (max 25 MB)
+- **api/memories/view-token.js**: POST { code } → HMAC token if the code is
+  on the allowlist. No name needed
+- **api/memories/list.js**: GET with token → every blob in the container,
+  newest first, each with a 1 hour read SAS attached
+- **services/memoriesService.ts**: thin client. XHR for the Azure PUT so
+  upload progress is reported
+- **scripts/qr-memories.mjs**: regenerates `public/qr-memories.png` whenever
+  the URL changes (`npm run qr`)
+
+Uploads are intentionally open behind the QR, since any guest at the venue
+can hold it up to a phone. Viewing is gated. The allowlist is a plain text
+blob at `pandememories/codes.txt` in the storage account, so the couple can
+add codes in the Azure portal without touching Firebase or redeploying.
+
+For `pyrecreststorage`, set CORS at the storage account level: allow
+`GET, PUT, OPTIONS` from `https://www.praizandzikky.info`,
+`https://praizandzikky.info` and `http://localhost:3000`, allowed headers `*`,
+exposed headers `*`, max age 3600.
+
 ## Styling
 - Tailwind CSS via CDN
 - Google Fonts: Playfair Display (headings), Montserrat (body), Dancing Script (accents)
